@@ -1,10 +1,5 @@
 resolver 1.1.1.1 8.8.8.8 valid=300s ipv6=off;
 
-map $http_x_proxy_token $token_ok {
-  default 0;
-  "${PROXY_TOKEN}" 1;
-}
-
 server {
   listen ${PORT} default_server;
   server_name _;
@@ -15,20 +10,24 @@ server {
 
   location = /healthz {
     access_log off;
-    add_header Content-Type text/plain;
+    default_type text/plain;
     return 200 "ok\n";
   }
 
   location / {
-    if ($token_ok = 0) { return 401; }
+    if ($http_x_proxy_token != "${PROXY_TOKEN}") { return 401; }
 
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_set_header Host opencode.ai;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 
     proxy_ssl_server_name on;
     proxy_ssl_name opencode.ai;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+    proxy_ssl_verify_depth 3;
 
     proxy_buffering off;
     proxy_cache off;
@@ -38,6 +37,7 @@ server {
     proxy_send_timeout 30m;
     proxy_read_timeout 30m;
 
-    proxy_pass https://opencode.ai;
+    set $opencode_upstream opencode.ai;
+    proxy_pass https://$opencode_upstream;
   }
 }
